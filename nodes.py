@@ -212,6 +212,7 @@ class Qwen3Loader:
                 "source": (["HuggingFace", "ModelScope"], {"default": "HuggingFace"}),
                 "precision": (["fp16", "bf16", "fp32"], {"default": "bf16"}),
                 "attention": (["auto", "flash_attention_2", "sdpa", "eager"], {"default": "auto"}),
+                "gpu_index": ("INT", {"default": 0, "min": 0, "max": 64, "step": 1}),
             },
             "optional": {
                 "local_model_path": ("STRING", {"default": "", "multiline": False}),
@@ -223,8 +224,15 @@ class Qwen3Loader:
     FUNCTION = "load_model"
     CATEGORY = "Qwen3-TTS"
 
-    def load_model(self, repo_id, source, precision, attention, local_model_path=""):
-        device = mm.get_torch_device()
+    def load_model(self, repo_id, source, precision, attention, gpu_index=0, local_model_path=""):
+        if torch.cuda.is_available():
+            num_gpus = torch.cuda.device_count()
+            if gpu_index >= num_gpus:
+                print(f"Warning: gpu_index {gpu_index} >= available GPUs ({num_gpus}). Falling back to cuda:0.")
+                gpu_index = 0
+            device = torch.device(f"cuda:{gpu_index}")
+        else:
+            device = mm.get_torch_device()
         
         dtype = torch.float32
         if precision == "bf16":
@@ -961,6 +969,7 @@ class Qwen3FineTune:
     RETURN_TYPES = ("STRING", "STRING")
     RETURN_NAMES = ("model_path", "custom_speaker_name")
     FUNCTION = "train"
+    OUTPUT_NODE = True
     CATEGORY = "Qwen3-TTS/FineTuning"
 
     def train(self, train_jsonl, init_model, source, output_dir, epochs, batch_size, lr, speaker_name, seed, mixed_precision="bf16", resume_training=False, log_every_steps=10, save_every_epochs=1, save_every_steps=0, gradient_accumulation=4, gradient_checkpointing=True, use_8bit_optimizer=True, weight_decay=0.01, max_grad_norm=1.0, warmup_steps=0, warmup_ratio=0.0, unique_id=None):
